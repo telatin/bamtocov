@@ -4,16 +4,13 @@ import std/[algorithm, os, strutils, tables]
 # External dependencies
 import docopt, hts
 
-type EKeyboardInterrupt = object of CatchableError
+# Signal handling
+import posix
 
 const NimblePkgVersion {.strdefine.} = "prerelease"
 
 let
   version = NimblePkgVersion
-proc handler() {.noconv.} =
-  raise newException(EKeyboardInterrupt, "Keyboard Interrupt")
- 
-setControlCHook(handler)
 
 proc charToQual*(c: char, offset = 33): int =
   ## returns Illumina quality score for a given character
@@ -130,11 +127,19 @@ Other options;
 
  
 when isMainModule:
+  signal(SIG_PIPE, cast[typeof(SIG_IGN)](proc(signal: cint) = quit(0)))
+  proc ctrlcHandler() {.noconv.} =
+    try:
+      stderr.writeLine("[Quitting on Ctrl-C]")
+      quit(1)
+    except Exception:
+      quit(1)
+  setControlCHook(ctrlcHandler)
   var args = commandLineParams()
   try:
-    discard main(args)
-  except EKeyboardInterrupt:
-    stderr.writeLine( "Quitting.")
-  except:
-    stderr.writeLine( getCurrentExceptionMsg() )
-    quit(1)   
+    quit(main(args))
+  except IOError:
+    quit(0)
+  except Exception:
+    stderr.writeLine(getCurrentExceptionMsg())
+    quit(2)

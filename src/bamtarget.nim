@@ -239,20 +239,5 @@ Other options:
 
   return 0
 
-type EKeyboardInterrupt = object of CatchableError
-
-proc handler() {.noconv.} =
-  raise newException(EKeyboardInterrupt, "Keyboard Interrupt")
-
-setControlCHook(handler)
-
-
 when isMainModule:
-  var args = commandLineParams()
-  try:
-    discard main(args)
-  except EKeyboardInterrupt:
-    stderr.writeLine("Quitting.")
-  except:
-    stderr.writeLine(getCurrentExceptionMsg())
-    quit(1)
+  main_helper(main)

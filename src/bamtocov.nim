@@ -97,7 +97,7 @@ proc alignment_stream(bam: Bam, opts: input_option_t, target: target_t): iterato
       # alignment processing
       var stop: pos_t = 0
       if o.physical:
-        if r.isize > 0: 
+        if r.isize > 0:
           stop = r.start + r.isize
         else:
           continue # skip the mate with negative insert size
@@ -154,24 +154,16 @@ proc `*`(c: coverage_t, by: int): coverage_t =
   newCov(c.forward*by, c.reverse*by)
 
 
-proc topStop(q: HeapQueue): int64 =
-  if not q[0].isNil:
-    return q[0].stop
-  return -1
-
-proc topReverse(q: HeapQueue): bool =
-  if not q[0].isNil:
-    return q[0].reverse
-  return false
-
-
-proc empty(q: HeapQueue): bool = len(q) == 0
-
-# Class that stores info about the end position of alignments, used in the alignment queue
 type 
-  covEnd = ref object
+  # Store alignment ends by value so the hot coverage loop does not allocate
+  # one heap object per read pushed into the priority queue.
+  covEnd = object
     stop: pos_t
     reverse: bool
+
+proc topStop(q: HeapQueue[covEnd]): pos_t {.inline.} = q[0].stop
+proc topReverse(q: HeapQueue[covEnd]): bool {.inline.} = q[0].reverse
+proc empty(q: HeapQueue[covEnd]): bool {.inline.} = len(q) == 0
 
 proc `<`(a, b: covEnd): bool = a.stop < b.stop
 
@@ -196,7 +188,7 @@ proc getReadEnd(start, stop, reflen: pos_t, extend: int): pos_t =
       return 0
     else:
       return stop - extend
-    
+
 proc coverage_iter(bam: Bam, opts: input_option_t, target: target_t): iterator(): coverage_interval_t =
   result = iterator(): coverage_interval_t {.closure.} =
     var
@@ -206,16 +198,15 @@ proc coverage_iter(bam: Bam, opts: input_option_t, target: target_t): iterator()
       more_alignments         : bool                     = not finished(next_alignment)
       target_idx              : target_index_t
 
-    
     for reference in bam.hdr.targets():
       let
         reflen: pos_t = pos_t(reference.length)
         refname = reference.name
         refid: chrom_t = reference.tid
-      
+
       dbEcho("new reference start:", refname, ",", reflen, "bp")
 
-      var 
+      var
         last_pos : pos_t = 0
         coverage_ends = initHeapQueue[covEnd]()
         cov           = newCov()
@@ -224,7 +215,6 @@ proc coverage_iter(bam: Bam, opts: input_option_t, target: target_t): iterator()
       while true:
         dbEcho("Aln:", if more_alignments: $aln else: "no more", "in", refname)
 
-        
         # calculate the position of the next coverage change
         if more_alignments_for_ref:
           if coverage_ends.empty():
@@ -238,12 +228,9 @@ proc coverage_iter(bam: Bam, opts: input_option_t, target: target_t): iterator()
             next_change = coverage_ends.topStop()
 
         if debug: stderr.writeLine("Last pos: " & $last_pos & ", next pos: " & $next_change)
-        # check that we are advancing, this should always be the case if the bam is sorted (except when there is an alignment right at the beginning of a chromosome, hence the alternative condition)
-        doAssert(last_pos < next_change or (last_pos == 0 and next_change == 0), 
-          "coverage went backwards from " & $last_pos & " to " & $next_change & ", at " & refname & ":" & $aln.start)  
-        # output coverage ...
+        doAssert(last_pos < next_change or (last_pos == 0 and next_change == 0),
+          "coverage went backwards from " & $last_pos & " to " & $next_change & ", at " & refname & ":" & $aln.start)
         doAssert(coverage_ends.len() == cov.tot(), "coverage not equal to queue size")
-        #let cov_inter: genomic_interval_t[coverage_t] = 
         if len(target) == 0:
           yield (refid, last_pos, next_change, (cov, refname))
         else:
@@ -259,9 +246,7 @@ proc coverage_iter(bam: Bam, opts: input_option_t, target: target_t): iterator()
           if more_alignments:
             stderr.writeLine( " +-> more aln @ chr=", aln.chrom, ",pos=", aln.start)
 
-        # increment coverage with aln starting here
         while more_alignments_for_ref and (next_change == aln.start):
-          # EXP: --extendRead INT
           let readEnd = getReadEnd(aln.start, aln.stop, reflen, opts.extendFrag)
 
           coverage_ends.push(covEnd(stop: readEnd, reverse: aln.label))
@@ -269,27 +254,24 @@ proc coverage_iter(bam: Bam, opts: input_option_t, target: target_t): iterator()
           if debug: stderr.writeLine("Added aln: " & $aln)
 
           aln = next_alignment()
-          more_alignments = not finished(next_alignment) # we need to check this after each next_alignment
+          more_alignments = not finished(next_alignment)
           more_alignments_for_ref = more_alignments and aln.chrom == refid
-          
-        # decrement coverage with alignments that end here
+
         while not coverage_ends.empty() and next_change == coverage_ends.topStop():
           cov.dec(coverage_ends.topReverse())
           discard coverage_ends.pop()
 
-        # End chromosome loop
         if last_pos == reflen:
           doAssert(cov.tot()==0, "coverage not null at the end of chromosome " & refname & ": cov.tot=" & $cov.tot() & " = For:" & $cov.forward & "+Rev:" & $cov.reverse )
           doAssert(coverage_ends.len() == 0, "coverage queue not null at the end of chromosome "  & refname & ": " & $coverage_ends.len())
           break
 
         last_pos = next_change
-        
-      # end while ----
+
       if not coverage_ends.len() == 0:
         stderr.writeLine("Coverage not zero when expected. Try samtools fixmate.")
         raise
-    doAssert(not more_alignments, "Is the BAM sorted?") # FIXME put more explicit check for sortednees
+    doAssert(not more_alignments, "Is the BAM sorted?")
 
 
 #output_coverage_types = enum
@@ -333,21 +315,30 @@ type
     chrom2str: TableRef[chrom_t, string]
     chrom2len: TableRef[chrom_t, pos_t]
 
-proc output_wig_span(span: genomic_interval_t[coverage_t], opts: output_option_t) =
-  let span_length = opts.span_length # FIXME the actual span can be less than span_length!
+proc newSpanValue(span_func: span_func_t): coverage_t =
+  case span_func:
+    of sf_max, sf_mean: newCov(0, 0)
+    of sf_min: newCov(high(int), high(int))
+
+proc wigSpanWidth(o: output_t, span: genomic_interval_t[coverage_t]): pos_t =
+  # The last fixedStep bin can extend past the contig end; clip it before
+  # computing mean coverage so the partial bin is normalized correctly.
+  min(span.stop, o.chrom2len[span.chrom]) - span.start
+
+proc output_wig_span(o: output_t, span: genomic_interval_t[coverage_t]) =
+  let span_length = float(o.wigSpanWidth(span))
   let value_str =
-    if opts.strand:
-      case opts.span_func:
+    if o.opts.strand:
+      case o.opts.span_func:
         of sf_max, sf_min: $span.label.forward & "\t" & $span.label.reverse
         of sf_mean: 
           let mean = span.label/float(span_length) 
           $mean.forward & "\t" & $mean.reverse
     else:
       let tot = span.label.forward + span.label.reverse
-      case opts.span_func:
+      case o.opts.span_func:
         of sf_max, sf_min: $tot
         of sf_mean: $(float(tot)/float(span_length))
-  #echo $span.start & "\t" & value_str
   echo value_str
 
 
@@ -360,7 +351,7 @@ proc write_output(o: var output_t, i: genomic_interval_t[coverage_t]) =
         let coverage_str =
           if o.opts.strand:
             if len(o.quantization_index2label) > 0:
-              "\t" & o.quantization_index2label[i.label.forward] & "\t" & o.quantization_index2label[i.label.reverse]
+              o.quantization_index2label[i.label.forward] & "\t" & o.quantization_index2label[i.label.reverse]
             else:
               $i.label.forward & "\t" & $i.label.reverse
           else:
@@ -379,14 +370,17 @@ proc write_output(o: var output_t, i: genomic_interval_t[coverage_t]) =
         let span_length = o.opts.span_length
         if o.current_span.chrom != i.chrom: # start new contig
           if o.current_span.chrom != -1 and o.current_span.start < o.chrom2len[o.current_span.chrom]: # output last possibly incomplete span from previous chrom
-            output_wig_span(o.current_span, o.opts)
+            o.output_wig_span(o.current_span)
           if i.chrom == -1:
             return
-            
+
           o.current_span.chrom = i.chrom
           o.current_span.start = 0
           o.current_span.stop = o.current_span.start + span_length
-          o.current_span.label.forward = 0
+          # Reset the full accumulated span state on every contig switch so
+          # stranded WIG output cannot inherit reverse coverage from the
+          # previous chromosome.
+          o.current_span.label = newSpanValue(o.opts.span_func)
           echo "fixedStep chrom=" & o.chrom2str[o.current_span.chrom] & " start=1 step=" & $span_length & " span=" & $span_length
         
         while o.current_span.start <= i.stop:
@@ -397,13 +391,11 @@ proc write_output(o: var output_t, i: genomic_interval_t[coverage_t]) =
               of sf_min: min(o.current_span.label, i.label)
               of sf_mean: o.current_span.label + i.label*int(len(inter))
           if inter.stop == o.current_span.stop: # span is concluded
-            output_wig_span(o.current_span, o.opts)
+            o.output_wig_span(o.current_span)
             # next span
             o.current_span.start += span_length
             o.current_span.stop = o.current_span.start + span_length
-            o.current_span.label = case o.opts.span_func
-              of sf_max, sf_mean: newCov(0, 0)
-              of sf_min: newCov(high(int), high(int))
+            o.current_span.label = newSpanValue(o.opts.span_func)
           else: # span extends beyond the interval, we are done
             break
 
@@ -430,7 +422,9 @@ proc push_interval(o: var output_t, i: coverage_interval_t) =
     o.write_output(q)
     o.queued = (i.chrom, i.start, i.stop, c)
 
-proc `=destroy`(o: var output_t) =
+proc flush_output(o: var output_t) =
+  # Flush explicitly at the end of bam2stats instead of relying on a
+  # destructor with side effects.
   case o.opts.output_format:
     of of_bed: o.write_output(o.queued)
     of of_wig_fixstep:
@@ -600,7 +594,12 @@ proc bam2stats(bam_path: string, inopts: input_option_t, outopts: output_option_
     stderr.writeLine("ERROR: Invalid or empty BAM/CRAM file")
     quit(1)
 
-  let target = cookTarget(inopts.target, bam)
+  var target: target_t
+  try:
+    target = cookTarget(inopts.target, bam)
+  except ValueError as e:
+    stderr.writeLine("ERROR: ", e.msg)
+    quit(1)
   var output: output_t = newOutput(outopts, bam)
 
 # TODO ispirato, serve a sveltire il parsing per i CRAM
@@ -616,6 +615,8 @@ proc bam2stats(bam_path: string, inopts: input_option_t, outopts: output_option_
     target_stats.push_interval(cov_inter)
     if not outopts.no_coverage:
       output.push_interval(cov_inter)
+  if not outopts.no_coverage:
+    output.flush_output()
   (target_stats, target)
 
 
@@ -698,12 +699,19 @@ Other options:
     elif args["--gff"]:
       format_gff = true
 
-  assert( $args["--op"] in  @["mean", "min", "max"], "--op must be one of mean, min, max, got: " & $args["--op"])
+  if $args["--op"] notin @["mean", "min", "max"]:
+    stderr.writeLine("ERROR: --op must be one of mean, min, max; got: ", $args["--op"])
+    quit(1)
 
   let 
     gffField = $args["--gff-type"]
     gffSeparator = $args["--gff-separator"]
     gffIdentifier = $args["--gff-id"]
+    target_order =
+      if target_file != "nil":
+        target_names_in_order(target_file, format_gff, format_gtf, gffField, gffSeparator, gffIdentifier)
+      else:
+        @[]
 
   let
     input_paths =
@@ -760,7 +768,7 @@ Other options:
   var bam_stats: seq[tuple [stats: target_stat_t, target: target_t]]
   for p in input_paths:
     dbEcho("running", p)
-    bam_stats.add(bam2stats(p, input_opts, output_opts, bam_threads=1))
+    bam_stats.add(bam2stats(p, input_opts, output_opts, bam_threads=threads))
      
   
   if args["--report"]: # print report table
@@ -773,9 +781,8 @@ Other options:
     
     if len(input_opts.target) > 0:
       # get interval names from target in the order they appear
-      for chrom, intervals in target:
-        for t in intervals:
-          index.incl(t.label)
+      for name in target_order:
+        index.incl(name)
     else:
       # if there is no target, use chromosomes
       for s in bam_stats:
@@ -812,15 +819,27 @@ Other options:
   dbEcho("exiting successfully!")
   return 0
 
+proc isBrokenPipeError(e: ref IOError): bool =
+  let msg = e.msg.toLowerAscii()
+  msg.contains("broken pipe") or msg.contains("pipe has been ended")
+
+proc quitFromIoError(e: ref IOError) =
+  if isBrokenPipeError(e):
+    if debug:
+      stderr.writeLine("bamtocov-debug: Broken pipe")
+    quit(0)
+
+  stderr.writeLine(e.msg)
+  quit(1)
+
 proc main_helper(main_func: proc(args: var seq[string]): int) =
   var args: seq[string] = commandLineParams()
   when defined(windows):
     try:
       let exitStatus = main_func(args)
       quit(exitStatus)
-    except IOError:
-      # Broken pipe
-      quit(0)
+    except IOError as e:
+      quitFromIoError(e)
     except Exception:
       stderr.writeLine(getCurrentExceptionMsg())
       quit(2)
@@ -861,11 +880,8 @@ proc main_helper(main_func: proc(args: var seq[string]): int) =
       if debug:
         stderr.writeLine("bamtocov-debug: Keyboard Ctrl-C")
       quit(1)
-    except IOError:
-      # Broken pipe
-      if debug:
-        stderr.writeLine("bamtocov-debug: IOError")
-      quit(0)
+    except IOError as e:
+      quitFromIoError(e)
     except Exception:
       stderr.writeLine(getCurrentExceptionMsg())
       quit(2)

@@ -7,12 +7,6 @@ import docopt, lapper
 # Local modules
 import ./covutils
 
-type EKeyboardInterrupt = object of CatchableError
- 
-proc handler() {.noconv.} =
-  raise newException(EKeyboardInterrupt, "Keyboard Interrupt")
- 
-setControlCHook(handler) 
 
 var
   gffIdentifier = "ID"
@@ -267,11 +261,4 @@ Options:
 
  
 when isMainModule:
-  var args = commandLineParams()
-  try:
-    discard main(args)
-  except EKeyboardInterrupt:
-    stderr.writeLine( "Quitting.")
-  except:
-    stderr.writeLine( getCurrentExceptionMsg() )
-    quit(1)   
+  main_helper(main)

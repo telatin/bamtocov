@@ -168,6 +168,12 @@ describe "BamCountRefs - Count reads per reference"
       assert file_present "$TMPDIR"/all_test_rpkm.tsv
       assert file_present "$TMPDIR"/all_test_tpm.tsv
       assert file_present "$TMPDIR"/all_test_mean.tsv
+      assert file_present "$TMPDIR"/all_test_trimmed_mean.tsv
+      assert file_present "$TMPDIR"/all_test_covered_bases.tsv
+      assert file_present "$TMPDIR"/all_test_covered_fraction.tsv
+      assert file_present "$TMPDIR"/all_test_variance.tsv
+      assert file_present "$TMPDIR"/all_test_reads_per_base.tsv
+      assert file_present "$TMPDIR"/all_test_length.tsv
     end
 
     it "Always creates counts file even when only --rpkm requested"
@@ -470,19 +476,21 @@ describe "BamCountRefs - Count reads per reference"
       RPKM_LINES=$(tail -n +2 "$TMPDIR"/all_rpkm.tsv | wc -l)
       TPM_LINES=$(tail -n +2 "$TMPDIR"/all_tpm.tsv | wc -l)
       MEAN_LINES=$(tail -n +2 "$TMPDIR"/all_mean.tsv | wc -l)
-      TM_LINES=$(tail -n +2 "$TMPDIR"/all_trimmed_mean.tsv | wc -l)
+      TRIMMED_MEAN_LINES=$(tail -n +2 "$TMPDIR"/all_trimmed_mean.tsv | wc -l)
       COVERED_BASES_LINES=$(tail -n +2 "$TMPDIR"/all_covered_bases.tsv | wc -l)
       COVERED_FRACTION_LINES=$(tail -n +2 "$TMPDIR"/all_covered_fraction.tsv | wc -l)
       VARIANCE_LINES=$(tail -n +2 "$TMPDIR"/all_variance.tsv | wc -l)
       RPB_LINES=$(tail -n +2 "$TMPDIR"/all_reads_per_base.tsv | wc -l)
+      LENGTH_LINES=$(tail -n +2 "$TMPDIR"/all_length.tsv | wc -l)
       assert equal $COUNTS_LINES $RPKM_LINES
       assert equal $RPKM_LINES $TPM_LINES
       assert equal $TPM_LINES $MEAN_LINES
-      assert equal $MEAN_LINES $TM_LINES
-      assert equal $TM_LINES $COVERED_BASES_LINES
+      assert equal $MEAN_LINES $TRIMMED_MEAN_LINES
+      assert equal $TRIMMED_MEAN_LINES $COVERED_BASES_LINES
       assert equal $COVERED_BASES_LINES $COVERED_FRACTION_LINES
       assert equal $COVERED_FRACTION_LINES $VARIANCE_LINES
       assert equal $VARIANCE_LINES $RPB_LINES
+      assert equal $RPB_LINES $LENGTH_LINES
     end
 
     it "All files have same reference order"
@@ -491,19 +499,21 @@ describe "BamCountRefs - Count reads per reference"
       RPKM_REFS=$(tail -n +2 "$TMPDIR"/all_rpkm.tsv | cut -f 1)
       TPM_REFS=$(tail -n +2 "$TMPDIR"/all_tpm.tsv | cut -f 1)
       MEAN_REFS=$(tail -n +2 "$TMPDIR"/all_mean.tsv | cut -f 1)
-      TM_REFS=$(tail -n +2 "$TMPDIR"/all_trimmed_mean.tsv | cut -f 1)
+      TRIMMED_MEAN_REFS=$(tail -n +2 "$TMPDIR"/all_trimmed_mean.tsv | cut -f 1)
       COVERED_BASES_REFS=$(tail -n +2 "$TMPDIR"/all_covered_bases.tsv | cut -f 1)
       COVERED_FRACTION_REFS=$(tail -n +2 "$TMPDIR"/all_covered_fraction.tsv | cut -f 1)
       VARIANCE_REFS=$(tail -n +2 "$TMPDIR"/all_variance.tsv | cut -f 1)
       RPB_REFS=$(tail -n +2 "$TMPDIR"/all_reads_per_base.tsv | cut -f 1)
+      LENGTH_REFS=$(tail -n +2 "$TMPDIR"/all_length.tsv | cut -f 1)
       assert equal "$COUNTS_REFS" "$RPKM_REFS"
       assert equal "$RPKM_REFS" "$TPM_REFS"
       assert equal "$TPM_REFS" "$MEAN_REFS"
-      assert equal "$MEAN_REFS" "$TM_REFS"
-      assert equal "$TM_REFS" "$COVERED_BASES_REFS"
+      assert equal "$MEAN_REFS" "$TRIMMED_MEAN_REFS"
+      assert equal "$TRIMMED_MEAN_REFS" "$COVERED_BASES_REFS"
       assert equal "$COVERED_BASES_REFS" "$COVERED_FRACTION_REFS"
       assert equal "$COVERED_FRACTION_REFS" "$VARIANCE_REFS"
       assert equal "$VARIANCE_REFS" "$RPB_REFS"
+      assert equal "$RPB_REFS" "$LENGTH_REFS"
     end
 
     rm -rf "$TMPDIR"

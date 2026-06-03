@@ -1,5 +1,6 @@
 # Standard library
 import std/[os, strutils, tables, sequtils, cpuinfo, algorithm]
+import posix
 
 # External dependencies
 import docopt, hts
@@ -16,8 +17,6 @@ let
   version = NimblePkgVersion
 
 type
-  EKeyboardInterrupt = object of CatchableError
-
   ReferenceMetrics = object
     refName: string
     order: int # Preserve BAM header order
@@ -82,10 +81,6 @@ var
   # Main data structure: ordered table to preserve BAM order
   metricsTable = initOrderedTable[string, ReferenceMetrics]()
 
-proc handler() {.noconv.} =
-  raise newException(EKeyboardInterrupt, "Keyboard Interrupt")
-
-setControlCHook(handler)
 
 
 var
@@ -867,11 +862,19 @@ Other options:
 
 
 when isMainModule:
+  signal(SIG_PIPE, cast[typeof(SIG_IGN)](proc(signal: cint) = quit(0)))
+  proc ctrlcHandler() {.noconv.} =
+    try:
+      stderr.writeLine("[Quitting on Ctrl-C]")
+      quit(1)
+    except Exception:
+      quit(1)
+  setControlCHook(ctrlcHandler)
   var args = commandLineParams()
   try:
-    discard main(args)
-  except EKeyboardInterrupt:
-    stderr.writeLine("Quitting.")
-  except:
+    quit(main(args))
+  except IOError:
+    quit(0)
+  except Exception:
     stderr.writeLine(getCurrentExceptionMsg())
-    quit(1)
+    quit(2)
