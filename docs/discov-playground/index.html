@@ -66,11 +66,17 @@
         <span id="read-count"></span>
       </div>
       <p id="track-help">Click the track to add a read. Drag a read horizontally to move it, or double-click to remove it. With a read focused, use the arrow keys to move it and Delete to remove it.</p>
-      <form id="add-form" class="controls">
-        <label>New read length (bp)<input id="read-length" type="number" min="50" max="10000" step="1" value="500" required></label>
-        <label>Start (bp)<input id="read-start" type="number" min="0" max="9500" step="1" value="0" required></label>
-        <button type="submit" class="primary">Add read</button>
-      </form>
+      <div class="read-toolbar">
+        <form id="add-form" class="controls">
+          <label>New read length (bp)<input id="read-length" type="number" min="50" max="10000" step="1" value="500" required></label>
+          <label>Start (bp)<input id="read-start" type="number" min="0" max="9500" step="1" value="0" required></label>
+          <button type="submit" class="primary">Add read</button>
+        </form>
+        <dl class="score-summary" aria-label="Current scores">
+          <div><dt>SE score</dt><dd id="summary-score">&#8211;</dd></div>
+          <div><dt>DisCov score</dt><dd id="summary-score2">&#8211;</dd></div>
+        </dl>
+      </div>
       <div class="track">
         <div class="track-label"><strong>Aligned reads</strong><span>Reference length: 10,000 bp</span></div>
         <div id="track-scroll">
