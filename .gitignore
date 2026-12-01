@@ -33,3 +33,6 @@ hts_nim_static_builder
 bin/*
 *.bam.bai
 tests/gen.bam
+bamtocov-notes/
+ebame-virome/
+rna-bam/

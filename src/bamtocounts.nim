@@ -87,6 +87,26 @@ proc overlapsRegion(readStart, readStop: pos_t, region: interval_t[string], stri
   if strict: readStart >= region.start and readStop <= region.stop
   else: readStart < region.stop and region.start < readStop
 
+proc fragmentSpan(read: Record): tuple[start, stop: pos_t] =
+  ## Full fragment span (leftmost mate start -> rightmost mate end) derived from
+  ## the kept read plus the insert size (TLEN), so in --paired mode a fragment
+  ## is counted when EITHER mate overlaps a feature -- fixing the case where R1
+  ## falls outside the feature but R2 falls inside. Falls back to the read's own
+  ## span when the mate is unmapped, on another contig, or TLEN is unset.
+  ## Trade-off: this credits the insert gap between mates as overlapping, the
+  ## intended "the fragment touched this feature" behaviour for DNA-seq, but it
+  ## can over-count for spliced RNA-seq (the gap may be an intron).
+  let isize = read.isize
+  if read.mate_tid == read.tid and isize != 0:
+    if isize > 0:
+      # this read is the leftmost mate: start anchors the span, +TLEN is the far end
+      result = (pos_t(read.start), pos_t(read.start) + pos_t(isize))
+    else:
+      # this read is the rightmost mate: stop anchors the span, +TLEN (negative) is the near end
+      result = (pos_t(read.stop) + pos_t(isize), pos_t(read.stop))
+  else:
+    result = (pos_t(read.start), pos_t(read.stop))
+
 proc add(s: var feature_coords_t, z: feature_coords_t) =
   s.chrom  &= ";" & z.chrom
   s.starts &= ";" & z.starts
@@ -215,11 +235,14 @@ proc processSample(bamPath: string, frozenTarget: frozen_target_t, opts: Process
     if read.mapping_quality < opts.mapq or (read.flag and opts.eflag) != 0: continue
     if opts.paired and read.flag.read2: continue
     if opts.properPairs and (read.flag and 1) != 0 and (read.flag and 2) == 0: continue
-    total += 1
+    # In paired mode count only properly-paired R1 reads as fragments (flag bits 1+2 both set),
+    # so the per-million denominator reflects complete fragments rather than all passing reads.
+    if not opts.paired or (read.flag and 3) == 3:
+      total += 1
     if read.tid notin cookedTarget: continue
-    let
-      readStart = pos_t(read.start)
-      readStop  = pos_t(read.stop)
+    let (readStart, readStop) =
+      if opts.paired: fragmentSpan(read)
+      else: (pos_t(read.start), pos_t(read.stop))
     for region in cookedTarget[read.tid]:
       if overlapsRegion(readStart, readStop, region, opts.strict):
         result.counts[region.label].inc(read.flag.reverse)
@@ -245,7 +268,8 @@ Options:
   -r, --fasta <fasta>          FASTA file for use with CRAM files [default: $env_fasta]
   -F, --flag <FLAG>            Exclude reads with any of the bits in FLAG set [default: $default_flags]
   -Q, --mapq <mapq>            Mapping quality threshold [default: 1]
-  --paired                     Count read pairs rather than single reads (skip R2)
+  --paired                     Count fragments not reads: count each pair once over
+                               the full fragment span (either mate overlapping counts)
   --proper-pairs               Require reads from paired experiments to be properly paired
   --strict                     Read must be contained, not just overlap, with feature
   --stranded                   Print strand-specific counts
