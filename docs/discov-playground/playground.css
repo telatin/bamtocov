@@ -107,6 +107,26 @@ p { margin: var(--space-2) 0 var(--space-4); color: var(--text-secondary); }
 .controls button { cursor: pointer; font-size: .8125rem; font-weight: 600; transition: border-color 150ms ease; }
 .controls button:hover { border-color: var(--fusion-accent); }
 .controls .primary { background: var(--link-color); color: var(--bg-color); border-color: var(--link-color); }
+.read-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+}
+.read-toolbar .controls { margin: 0; }
+.score-summary { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 0 auto; }
+.score-summary > div {
+  min-width: 7.25rem;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: var(--bg-secondary);
+}
+.score-summary > div:last-child { border-top-color: var(--fusion-accent); }
+.score-summary dt { color: var(--text-secondary); font-size: .8125rem; }
+.score-summary dd { font-size: 1.125rem; line-height: 1.4; }
 :focus-visible { outline: 2px solid var(--link-color); outline-offset: 2px; }
 .track { padding: var(--space-3); border: 1px solid var(--border-color); border-radius: 6px; background: var(--bg-secondary); }
 .track-label, #reference, .legend { font-size: .8125rem; }
@@ -151,4 +171,6 @@ dd + dd { color: var(--text-secondary); font-size: .8125rem; }
   .markdown-body { padding: var(--space-6) var(--space-4); }
   .header-inner { padding-inline: var(--space-4); }
   .logo-description { display: none; }
+  .score-summary { width: 100%; margin-left: 0; }
+  .score-summary > div { flex: 1; }
 }

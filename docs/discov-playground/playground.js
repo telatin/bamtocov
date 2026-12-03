@@ -191,6 +191,7 @@ function refresh() {
   upperInput.setCustomValidity(upper <= lower ? "The upper fold must be greater than the lower fold." : "");
   const valid = [windowInput, lowerInput, upperInput, alphaInput].every(input => input.validity.valid);
   calculation = valid ? calculateDiscov(depths, { windowLength: windowInput.valueAsNumber, lower, upper, alpha, formula }) : null;
+  get("summary-score").textContent = calculation ? number(calculation.score) : "\u2013";
   get("parameter-error").hidden = valid;
   get("results").hidden = !valid;
   get("depth-detail").hidden = !valid;
@@ -239,7 +240,10 @@ function renderDiscov2() {
   get("results2").hidden = !valid;
   get("inputs2").hidden = !valid;
   get("tail-detail2").hidden = true;
-  if (!valid) return;
+  if (!valid) {
+    get("summary-score2").textContent = "\u2013";
+    return;
+  }
 
   const windowLength = percentageMode
     ? Math.max(minimum.valueAsNumber, Math.floor(depths.length * percentage.valueAsNumber / 100))
@@ -263,6 +267,7 @@ function renderDiscov2() {
     ? `S_norm^${number(alpha)} × E^${number(1 - alpha)}`
     : `${number(alpha)} × S_norm + ${number(1 - alpha)} × E`;
   get("score2").textContent = number(result.score);
+  get("summary-score2").textContent = number(result.score);
   get("inputs2").textContent = `G = ${number(depths.length)} bp, N = ${number(reads.size)} reads, B = ${number(result.alignedBases)} aligned bases, w = ${number(result.width)} bp.`;
   if (result.ignoredTail) {
     get("tail-detail2").hidden = false;
