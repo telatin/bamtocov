@@ -120,6 +120,12 @@ describe "BamCountRefs - Count reads per reference"
       assert glob "$RPKM2" "*.*"
     end
 
+    it "RPKM denominator uses only reads passing filters (single reference: RPKM = 1e9/length)"
+      # shotgun.bam has 8 supplementary alignments, excluded by the default -F 3844
+      RPKM=$("$BINDIR"/bamcountrefs --rpkm "$DATADIR"/phi/shotgun.bam | grep "^NC_001422" | cut -f 2)
+      assert equal "$RPKM" "$(awk 'BEGIN{printf "%.6f", 1e9/5386}')"
+    end
+
     it "Deprecated -n flag still works with warning"
       OUTPUT=$("$BINDIR"/bamcountrefs -n "$DATADIR"/mini.bam 2>&1)
       # Check for deprecation warning
@@ -514,7 +520,8 @@ describe "BamCountRefs - Count reads per reference"
     it "Creates all output files"
       "$BINDIR"/bamcountrefs -o "$TMPDIR"/all --all-metrics "$DATADIR"/mini.bam
       FILE_COUNT=$(ls "$TMPDIR"/all_*.tsv 2>/dev/null | wc -l)
-      assert equal $((FILE_COUNT+0)) 11
+      # --discov is experimental and intentionally excluded from --all-metrics
+      assert equal $((FILE_COUNT+0)) 10
     end
 
     it "All files have same number of data rows"
@@ -528,7 +535,6 @@ describe "BamCountRefs - Count reads per reference"
       COVERED_FRACTION_LINES=$(tail -n +2 "$TMPDIR"/all_covered_fraction.tsv | wc -l)
       VARIANCE_LINES=$(tail -n +2 "$TMPDIR"/all_variance.tsv | wc -l)
       RPB_LINES=$(tail -n +2 "$TMPDIR"/all_reads_per_base.tsv | wc -l)
-      DISCOV_LINES=$(tail -n +2 "$TMPDIR"/all_discov.tsv | wc -l)
       LENGTH_LINES=$(tail -n +2 "$TMPDIR"/all_length.tsv | wc -l)
       assert equal $COUNTS_LINES $RPKM_LINES
       assert equal $RPKM_LINES $TPM_LINES
@@ -538,8 +544,7 @@ describe "BamCountRefs - Count reads per reference"
       assert equal $COVERED_BASES_LINES $COVERED_FRACTION_LINES
       assert equal $COVERED_FRACTION_LINES $VARIANCE_LINES
       assert equal $VARIANCE_LINES $RPB_LINES
-      assert equal $RPB_LINES $DISCOV_LINES
-      assert equal $DISCOV_LINES $LENGTH_LINES
+      assert equal $RPB_LINES $LENGTH_LINES
     end
 
     it "All files have same reference order"
@@ -553,7 +558,6 @@ describe "BamCountRefs - Count reads per reference"
       COVERED_FRACTION_REFS=$(tail -n +2 "$TMPDIR"/all_covered_fraction.tsv | cut -f 1)
       VARIANCE_REFS=$(tail -n +2 "$TMPDIR"/all_variance.tsv | cut -f 1)
       RPB_REFS=$(tail -n +2 "$TMPDIR"/all_reads_per_base.tsv | cut -f 1)
-      DISCOV_REFS=$(tail -n +2 "$TMPDIR"/all_discov.tsv | cut -f 1)
       LENGTH_REFS=$(tail -n +2 "$TMPDIR"/all_length.tsv | cut -f 1)
       assert equal "$COUNTS_REFS" "$RPKM_REFS"
       assert equal "$RPKM_REFS" "$TPM_REFS"
@@ -563,8 +567,7 @@ describe "BamCountRefs - Count reads per reference"
       assert equal "$COVERED_BASES_REFS" "$COVERED_FRACTION_REFS"
       assert equal "$COVERED_FRACTION_REFS" "$VARIANCE_REFS"
       assert equal "$VARIANCE_REFS" "$RPB_REFS"
-      assert equal "$RPB_REFS" "$DISCOV_REFS"
-      assert equal "$DISCOV_REFS" "$LENGTH_REFS"
+      assert equal "$RPB_REFS" "$LENGTH_REFS"
     end
 
     rm -rf "$TMPDIR"
@@ -630,6 +633,78 @@ describe "BamCountRefs - Count reads per reference"
       "$BINDIR"/bamcountrefs "$DATADIR"/mini-unsorted.bam 2>&1 > /dev/null
       exitstatus=$?
       assert gt $exitstatus 0
+    end
+
+    it "Fails when a later BAM file is missing"
+      "$BINDIR"/bamcountrefs "$DATADIR"/mini.bam /nonexistent/file.bam > /dev/null 2>&1
+      exitstatus=$?
+      assert gt $exitstatus 0
+    end
+
+    it "Fails when a later BAM file has no index"
+      "$BINDIR"/bamcountrefs "$DATADIR"/mini.bam "$DATADIR"/mini-unsorted.bam > /dev/null 2>&1
+      exitstatus=$?
+      assert gt $exitstatus 0
+    end
+
+    it "Error message names the failing file"
+      MSG=$("$BINDIR"/bamcountrefs "$DATADIR"/mini.bam /nonexistent/file.bam 2>&1 > /dev/null | grep "^ERROR")
+      assert glob "$MSG" "*/nonexistent/file.bam*"
+    end
+
+    it "Rejects out-of-range mapping quality"
+      "$BINDIR"/bamcountrefs -Q 300 "$DATADIR"/mini.bam > /dev/null 2>&1
+      exitstatus=$?
+      assert gt $exitstatus 0
+    end
+
+    it "Rejects non-numeric thread count"
+      "$BINDIR"/bamcountrefs -T x "$DATADIR"/mini.bam > /dev/null 2>&1
+      exitstatus=$?
+      assert gt $exitstatus 0
+    end
+
+    it "Rejects inverted trimmed mean bounds"
+      "$BINDIR"/bamcountrefs --trimmed-mean --trim-min 50 --trim-max 10 "$DATADIR"/mini.bam > /dev/null 2>&1
+      exitstatus=$?
+      assert gt $exitstatus 0
+    end
+  end
+
+  describe "Robustness"
+    it "Index fast path honours --proper-pairs (-F 4 -P)"
+      COUNT=$("$BINDIR"/bamcountrefs -F 4 -P "$DATADIR"/phi/shotgun.bam | grep "^NC_001422" | cut -f 2)
+      assert equal $((COUNT+0)) 896
+    end
+
+    it "Index fast path does not zero --mean (-F 4)"
+      MEAN=$("$BINDIR"/bamcountrefs -F 4 --mean "$DATADIR"/mini.bam | grep "^seq1" | cut -f 2)
+      assert equal "$MEAN" "1.500000"
+    end
+
+    it "Counts CRAM reads (no index statistics)"
+      COUNT=$("$BINDIR"/bamcountrefs -r "$DATADIR"/mini.fa "$DATADIR"/mini.cram | grep "^seq1" | cut -f 2)
+      assert equal $((COUNT+0)) 15
+    end
+
+    it "Counts CRAM reads with -F 4"
+      COUNT=$("$BINDIR"/bamcountrefs -F 4 -r "$DATADIR"/mini.fa "$DATADIR"/mini.cram | grep "^seq2" | cut -f 2)
+      assert equal $((COUNT+0)) 10
+    end
+
+    it "Counts references whose names look like regions"
+      COUNT=$("$BINDIR"/bamcountrefs "$DATADIR"/refnames.bam | grep -F "seq1:1-10" | cut -f 2)
+      assert equal $((COUNT+0)) 10
+    end
+
+    it "Warns when sample headers differ"
+      WARN=$("$BINDIR"/bamcountrefs "$DATADIR"/mini.bam "$DATADIR"/phi/shotgun.bam 2>&1 > /dev/null | grep -c "^WARNING")
+      assert equal $((WARN+0)) 2
+    end
+
+    it "Makes duplicate sample names unique"
+      HEADER=$("$BINDIR"/bamcountrefs "$DATADIR"/mini.bam "$DATADIR"/mini.bam 2> /dev/null | head -n 1)
+      assert equal "$HEADER" "$(printf 'Contig\tmini\tmini_2')"
     end
   end
 

@@ -6,7 +6,7 @@ tags: [coverage, depth, bam, physical-coverage]
 
 Sequence coverage, or sequencing depth, is the number of aligned reads that include a given nucleotide of a reference genome. It is usually displayed as a coverage track above the read alignments: peaks indicate heavily sequenced positions, while drops highlight poorly supported regions.
 
-![Sequence coverage and physical coverage]({{ '/assets/img/cov-sketch.png' | relative_url }})
+![Sequence coverage and physical coverage]({{ '/assets/img/coverage.svg' | relative_url }})
 
 <sub>Sequence coverage counts bases directly covered by reads. Physical coverage counts bases covered or spanned by paired-end fragments.</sub>
 
@@ -23,7 +23,7 @@ This distinction matters when the bases in a region are not sequenced uniformly,
 
 Coverage tracks become more useful when they are converted into intervals. Instead of inspecting one nucleotide at a time, you can collapse the profile into BED features and mark regions above or below a threshold.
 
-![Coverage threshold converted to BED]({{ '/assets/img/threshold.png' | relative_url }})
+![Coverage threshold converted to BED]({{ '/assets/img/coverage-ths.svg' | relative_url }})
 
 <sub>A coverage profile can be summarized as BED intervals, for example to report regions above or below a chosen threshold.</sub>
 

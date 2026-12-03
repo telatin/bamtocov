@@ -2,8 +2,7 @@ SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := all
 
 # Create "make test"
-.PHONY: testshpec testshunit2 test clean build static-docker static testnim
-
+.PHONY: testnim testshpec testshunit2 test clean build static-docker static
 
 # Auto-detect htslib path with proper rpath handling
 HTSLIB_PATH := $(shell \
@@ -21,8 +20,8 @@ BIN=./bin
 BIN2=./static
 SOURCE=./src
 LIBPATH=$(shell dirname $(shell which samtools) | sed 's/bin/lib/')
-NIM_PATHS= --colors:on 
-VERSION := $(shell grep version bamtocov.nimble  | grep  -o "[0-9]\\+\.[0-9]\\+\.[0-9]\\+")
+NIM_PATHS= --colors:on
+VERSION := $(shell grep version bamtocov.nimble  | grep  -o "[0-9]\\+\\.[0-9]\\+\\.[0-9]\\+")
 LIST=$(BIN)/bamtocov $(BIN)/bamtocounts $(BIN)/covtotarget $(BIN)/bamcountrefs $(BIN)/gff2bed $(BIN)/bamtocounts_legacy $(BIN)/bamtarget
 STATIC=$(BIN2)/bamtocov $(BIN2)/bamtocounts $(BIN2)/covtotarget $(BIN2)/bamcountrefs $(BIN2)/gff2bed $(BIN2)/bamtocounts_legacy $(BIN2)/bamtarget
 

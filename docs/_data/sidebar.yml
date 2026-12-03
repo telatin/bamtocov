@@ -1,4 +1,4 @@
-- title: BamToCov 3.0
+- title: BamToCov
   url: "/"
 - title: Get started
   url: "/get-started/"
@@ -39,5 +39,7 @@
   items:
     - title: First steps
       url: "/tutorial/first/"
+    - title: Metagenome read counts
+      url: "/tutorial/metagenome/"
 - title: Frequently Asked Questions
   url: "/faq/"
